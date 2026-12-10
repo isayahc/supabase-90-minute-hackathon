@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Factory OS</title>
+<style>body{font:16px system-ui;background:#101820;color:#edf5f5;margin:0;padding:20px}main{max-width:1000px;margin:auto}section{background:#1b2833;padding:16px;border-radius:12px;margin:12px 0}img{width:100%;max-height:480px;object-fit:contain}input,button{font:inherit;padding:10px;margin:4px;border-radius:6px;border:0}button{background:#42d99c;color:#10251b}button:disabled{opacity:.5}input{max-width:90%}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#aabcc8}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}</style>
+<main><h1>Factory OS</h1><p id="status" role="status">Not connected</p>
+<section id="connect"><h2>Connect Supabase</h2><input id="url" placeholder="Project URL" type="url"><input id="key" placeholder="Publishable / anon key" type="password"><input id="email" placeholder="Email" type="email"><input id="password" placeholder="Password" type="password"><button id="login">Sign in</button><small>Use an existing Supabase Auth user. Never enter a service-role key.</small></section>
+<section><h2>Workcell</h2><img alt="Recorded SO-101 physical workcell simulation" src="https://raw.githubusercontent.com/Mapped-Assembly/OpenIndustries/913e87c1904422943eefc66c38aff8325384f48b/benchmarks/native-render/so101/json/five-cans/five-cans.gif"><small>Recorded OI simulation baseline — not live robot poses.</small></section>
+<section><h2>Production</h2><button id="submit" disabled>Submit one-can order</button><button id="refresh" disabled>Refresh</button><button id="logout" disabled>Sign out</button><div class="grid"><div><h3>Inventory</h3><pre id="inventory">—</pre></div><div><h3>Machines</h3><pre id="machines">—</pre></div></div><h3>Orders</h3><pre id="orders">—</pre><h3>Execution events</h3><pre id="events">—</pre></section></main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const el=id=>document.getElementById(id);
+const factory='00000000-0000-4000-8000-000000000001';
+let db, channel, generation=0;
+const status=t=>el('status').textContent=t;
+const enabled=b=>['submit','refresh','logout'].forEach(id=>el(id).disabled=!b);
+async function refresh(){
+ const seq=++generation;
+ const queries=[db.from('inventory').select('*').eq('factory_id',factory),db.from('machines').select('*').eq('factory_id',factory),db.from('production_orders').select('*').eq('factory_id',factory).order('created_at',{ascending:false}).limit(20),db.from('machine_events').select('*').order('created_at',{ascending:false}).limit(20)];
+ const results=await Promise.all(queries);
+ if(seq!==generation)return;
+ for(const r of results)if(r.error)throw r.error;
+ const [i,m,o,e]=results.map(r=>r.data);
+ el('inventory').textContent=i.map(x=>x.location+': '+x.quantity+' '+x.item).join('\n')||'No inventory';
+ el('machines').textContent=m.map(x=>x.name+': '+x.status).join('\n')||'No machines';
+ el('orders').textContent=o.map(x=>x.id.slice(0,8)+' · '+x.status+' · '+x.completed+'/'+x.quantity).join('\n')||'No orders';
+ el('events').textContent=e.map(x=>x.order_id.slice(0,8)+' · '+x.kind+' · '+(x.unit_id||'')).join('\n')||'No events';
+}
+const safe=fn=>async()=>{try{await fn()}catch(e){status('Error: '+e.message)}};
+el('login').onclick=safe(async()=>{
+ if(db&&channel)await db.removeChannel(channel);
+ enabled(false);
+ const key=el('key').value.trim();
+ if(key.startsWith('sb_secret_'))throw Error('Use a public key');
+ if(key.split('.').length===3){const p=JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(p.role!=='anon')throw Error('Use anon key only')}
+ db=createClient(el('url').value.trim(),key,{auth:{persistSession:false}});
+ const {error}=await db.auth.signInWithPassword({email:el('email').value,password:el('password').value});if(error)throw error;
+ el('password').value='';el('key').value='';
+ await refresh();enabled(true);
+ channel=db.channel('factory-ops');
+ for(const table of ['inventory','machines','production_orders','machine_events'])channel.on('postgres_changes',{event:'*',schema:'public',table},safe(refresh));
+ channel.subscribe(s=>{status(s==='SUBSCRIBED'?'Connected · Realtime active':'Realtime: '+s);if(s==='SUBSCRIBED')safe(refresh)()});
+});
+el('refresh').onclick=safe(refresh);
+el('submit').onclick=safe(async()=>{el('submit').disabled=true;try{const {error}=await db.from('production_orders').insert({factory_id:factory,quantity:1});if(error)throw error;await refresh()}finally{el('submit').disabled=false}});
+el('logout').onclick=safe(async()=>{generation++;await db.removeChannel(channel);await db.auth.signOut();enabled(false);for(const id of ['inventory','machines','orders','events'])el(id).textContent='—';status('Signed out')});
+</script></html>
