@@ -4,3 +4,6 @@
 .venv/
 __pycache__/
 supabase/.temp/
+dashboard/dist/
+.vercel
+.env*

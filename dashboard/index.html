@@ -5,9 +5,12 @@
 <section id="connect"><h2>Connect Supabase</h2><input id="url" placeholder="Project URL" type="url"><input id="key" placeholder="Publishable / anon key" type="password"><input id="email" placeholder="Email" type="email"><input id="password" placeholder="Password" type="password"><button id="login">Sign in</button><small>Use an existing Supabase Auth user. Never enter a service-role key.</small></section>
 <section><h2>Workcell</h2><img alt="Recorded SO-101 physical workcell simulation" src="https://raw.githubusercontent.com/Mapped-Assembly/OpenIndustries/913e87c1904422943eefc66c38aff8325384f48b/benchmarks/native-render/so101/json/five-cans/five-cans.gif"><small>Recorded OI simulation baseline — not live robot poses.</small></section>
 <section><h2>Production</h2><button id="submit" disabled>Submit one-can order</button><button id="refresh" disabled>Refresh</button><button id="logout" disabled>Sign out</button><div class="grid"><div><h3>Inventory</h3><pre id="inventory">—</pre></div><div><h3>Machines</h3><pre id="machines">—</pre></div></div><h3>Orders</h3><pre id="orders">—</pre><h3>Execution events</h3><pre id="events">—</pre></section></main>
+<script src="./config.js"></script>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const el=id=>document.getElementById(id);
+el('url').value=window.SUPABASE_CONFIG?.url||'';
+el('key').value=window.SUPABASE_CONFIG?.key||'';
 const factory='00000000-0000-4000-8000-000000000001';
 let db, channel, generation=0;
 const status=t=>el('status').textContent=t;

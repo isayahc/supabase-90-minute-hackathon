@@ -2,11 +2,11 @@ begin;
 create table public.factories (
  id uuid primary key default gen_random_uuid(), name text not null
 );
-create table public.assets (
+create table public.factory_assets (
  id uuid primary key default gen_random_uuid(), name text not null, source_url text, license text
 );
 create table public.machines (
- id uuid primary key default gen_random_uuid(), factory_id uuid not null references public.factories, asset_id uuid references public.assets, name text not null, status text not null default 'idle' check(status in ('idle','running','failed'))
+ id uuid primary key default gen_random_uuid(), factory_id uuid not null references public.factories, asset_id uuid references public.factory_assets, name text not null, status text not null default 'idle' check(status in ('idle','running','failed'))
 );
 create table public.inventory (
  factory_id uuid not null references public.factories, item text not null, location text not null check(location in ('input','output')), quantity integer not null check(quantity >= 0), primary key(factory_id,item,location)
@@ -47,7 +47,7 @@ grant execute on function public.record_placement(uuid,uuid,text) to service_rol
 do $$
 declare t text;
 begin
- foreach t in array array['factories','assets','machines','inventory','production_orders','machine_events'] loop
+ foreach t in array array['factories','factory_assets','machines','inventory','production_orders','machine_events'] loop
  execute format('alter table public.%I enable row level security',t);
  execute format('revoke all on public.%I from anon,authenticated',t);
  execute format('grant select on public.%I to authenticated',t);
@@ -59,7 +59,7 @@ grant insert(factory_id,quantity) on public.production_orders to authenticated;
 create policy submit_order on public.production_orders for insert to authenticated with check(status='queued' and completed=0);
 alter publication supabase_realtime add table public.production_orders,public.inventory,public.machines,public.machine_events;
 insert into public.factories(id,name) values('00000000-0000-4000-8000-000000000001','Demo factory');
-insert into public.assets(id,name,source_url) values('00000000-0000-4000-8000-000000000002','SO-101','https://github.com/Mapped-Assembly/OpenIndustries/tree/main/benchmarks/native-render/so101');
+insert into public.factory_assets(id,name,source_url) values('00000000-0000-4000-8000-000000000002','SO-101','https://github.com/Mapped-Assembly/OpenIndustries/tree/main/benchmarks/native-render/so101');
 insert into public.machines(factory_id,asset_id,name) values('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','Robot 1');
 insert into public.inventory values('00000000-0000-4000-8000-000000000001','can','input',5),('00000000-0000-4000-8000-000000000001','can','output',0);
 commit;

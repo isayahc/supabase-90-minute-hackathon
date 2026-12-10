@@ -1,5 +1,8 @@
 # Supabase setup
 
+Factory asset metadata uses `public.factory_assets` so this app can share a
+project with an existing `public.assets` table.
+
 1. Create a new Supabase project at https://supabase.com/dashboard.
 2. Open SQL Editor and run the entire `migrations/20261210000000_factory.sql` file once.
 3. Copy `.env.example` to `.env` at repository root and fill in project URL and server-only service role key.
