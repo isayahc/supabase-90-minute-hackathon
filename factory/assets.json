@@ -1,0 +1,36 @@
+{
+  "units": "m-kg-s-rad",
+  "sources": [
+    {
+      "name": "OpenIndustries SO-101 five-can",
+      "repo": "https://github.com/Mapped-Assembly/OpenIndustries.git",
+      "revision": "913e87c1904422943eefc66c38aff8325384f48b",
+      "path": "benchmarks/native-render/so101/json/five-cans",
+      "role": "functional baseline",
+      "upstreamRobotLicense": "Apache-2.0"
+    },
+    {
+      "name": "OpenForma conveyor",
+      "repo": "https://github.com/Mapped-Assembly/OpenForma.git",
+      "revision": "cdd796e0dd47cb547e19a16d2e9c4be74a39f9fe",
+      "path": "tests/fixtures/cad_runtime/conveyor",
+      "role": "CAD candidate; not integrated physics"
+    },
+    {
+      "name": "ProjectSim by Kaedim",
+      "dataset": "projectsim/warehouse-manipulation-and-states",
+      "license": "CC-BY-4.0",
+      "classes": [
+        "cardboard_box",
+        "pallet_boxes",
+        "logistics_cage"
+      ],
+      "role": "external geometry; optional gated download"
+    },
+    {
+      "name": "Dorner",
+      "url": "https://tools.dornerconveyors.com/",
+      "role": "manual CAD candidate; registration and license review required"
+    }
+  ]
+}
