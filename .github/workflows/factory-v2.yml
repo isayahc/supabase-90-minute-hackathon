@@ -1,0 +1,28 @@
+name: Factory V2
+on:
+  pull_request:
+    paths:
+      - factory/continuous.py
+      - .github/workflows/factory-v2.yml
+  workflow_dispatch:
+jobs:
+  continuous:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MUJOCO_GL: egl
+      WGPU_BACKEND_TYPE: Vulkan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libegl1 libgl1
+      - run: python factory/fetch_assets.py
+      - run: pip install -e './factory/cache/OpenIndustries[native-render,physics]'
+      - run: python factory/continuous.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factory-v2
+          path: demo/
