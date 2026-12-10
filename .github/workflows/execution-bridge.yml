@@ -1,0 +1,25 @@
+name: Execution bridge
+on:
+  pull_request:
+    paths:
+      - worker.py
+      - factory/**
+      - .github/workflows/execution-bridge.yml
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libegl1 libgl1
+      - run: python factory/fetch_assets.py
+      - run: pip install -r requirements.txt -e './factory/cache/OpenIndustries[native-render,physics]'
+      - run: python worker.py --verify-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: placement-evidence
+          path: demo/placement.json
