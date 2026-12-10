@@ -1,0 +1,2 @@
+# Factory dashboard
+Serve this directory with `python -m http.server 8080 --directory dashboard` or deploy it as a static site. Apply the Supabase migration, create an Auth email/password user, and enter the project URL and publishable/anon key in the page. Submit one-can orders; run the P0.3 worker separately. Orders, inventory and events refresh on Realtime changes. The OI GIF is recorded evidence, not a live viewport. Machine status is the database value; worker integration does not yet update it. Browser integration and deployment remain unverified.
