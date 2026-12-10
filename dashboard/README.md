@@ -1,4 +1,31 @@
-# Factory dashboard
+# Factory builder
+
+Users sign in, create a blank factory, and place simple machines on a grid.
+
+- Four machine types: conveyor, press, assembler, and storage.
+- Click a palette item, then an empty tile to place it.
+- Select a machine to rename, rotate, move, or remove it. Desktop users can
+  also drag machines between empty tiles.
+- Rename the factory and click **Save layout** to persist changes.
+- Create and switch between multiple factories. Unsaved edits are flagged.
+- Layouts are private to their owner through Supabase row-level security.
+
+This is a layout designer. Saved machines do not execute the legacy robot
+worker or simulate a production line.
+
+## Database
+
+Apply `supabase/migrations/20261210010000_factory_builder.sql`. This standalone
+migration creates `user_factories`, validates layouts and occupancy, and sets
+owner-only policies. The builder does not require the legacy demo migration.
+Each save compares `updated_at` to avoid overwriting another tab's changes.
+
+## Checks
+
+Run `npm test` inside `dashboard` for placement and movement constraints.
+Browser checks cover creation, four machine types, naming, rotation, movement,
+save/reload, removal, re-login, deletion, and desktop/mobile rendering.
+Live API checks verify cross-account read/write isolation and layout validation.
 
 ## Vercel configuration
 
@@ -14,9 +41,8 @@ Redeploy after changing them. Never use a service-role or secret key here.
 For local development, set both environment variables, run `node build.mjs`,
 and serve `dist`.
 
-The factory selector loads IDs and names from Supabase after sign-in. Inventory,
-machines, orders, and events are scoped to the selected factory. No demo GIF is
-displayed.
+The workspace loads the signed-in user's factories from Supabase. New factories
+start with an empty floor.
 
 ## GitHub OAuth
 
@@ -32,8 +58,3 @@ displayed.
 4. Click **Continue with GitHub**. The dashboard uses PKCE, restores the session
    after the redirect, and keeps it across refreshes. Email sign-in is also
    available.
-
-Apply the Supabase migration and create an Auth email/password user. Sign in,
-select a factory, and submit one-can orders; run the P0.3 worker separately.
-Orders, inventory and events refresh on Realtime changes. Machine status is the
-database value; worker integration does not yet update it.

@@ -1,0 +1,4 @@
+.playwright-mcp/
+.mcp.json
+.env*
+!.env.example

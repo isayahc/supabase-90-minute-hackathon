@@ -1,84 +1,40 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Factory OS</title>
-<style>body{font:16px system-ui;background:#101820;color:#edf5f5;margin:0;padding:20px}main{max-width:1000px;margin:auto}section{background:#1b2833;padding:16px;border-radius:12px;margin:12px 0}img{width:100%;max-height:480px;object-fit:contain}input,button{font:inherit;padding:10px;margin:4px;border-radius:6px;border:0}button{background:#42d99c;color:#10251b}button:disabled{opacity:.5}input{max-width:90%}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#aabcc8}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}</style>
-<main><h1>Factory OS</h1><p id="status" role="status">Not connected</p>
-<section id="connect"><h2>Sign in</h2><button id="github" disabled>Continue with GitHub</button><p>Or sign in with email</p><input id="email" placeholder="Email" type="email" autocomplete="username"><input id="password" placeholder="Password" type="password" autocomplete="current-password"><button id="login" disabled>Sign in</button></section>
-<section><h2>Production</h2><label>Factory <select id="factory" disabled><option value="">Sign in to load factories</option></select></label><button id="submit" disabled>Submit one-can order</button><button id="refresh" disabled>Refresh</button><button id="logout" disabled>Sign out</button><div class="grid"><div><h3>Inventory</h3><pre id="inventory">—</pre></div><div><h3>Machines</h3><pre id="machines">—</pre></div></div><h3>Orders</h3><pre id="orders">—</pre><h3>Execution events</h3><pre id="events">—</pre></section></main>
-<script src="./config.js"></script>
-<script type="module">
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-const el=id=>document.getElementById(id);
-const config=window.SUPABASE_CONFIG||{};
-let db, channel, generation=0, activeUser;
-const status=t=>el('status').textContent=t;
-const enabled=b=>{for(const id of ['logout','refresh'])el(id).disabled=!b;for(const id of ['submit','factory'])el(id).disabled=!b||!el('factory').value};
-const clear=()=>{for(const id of ['inventory','machines','orders','events'])el(id).textContent='—'};
-if(!config.url||!config.key){el('login').disabled=true;status('Supabase configuration missing. Configure the deployment environment and rebuild.')}
-async function loadFactories(){
- const {data,error}=await db.from('factories').select('id,name').order('name');if(error)throw error;
- const previous=el('factory').value;
- el('factory').replaceChildren(...data.map(f=>new Option(f.name,f.id)));
- if(data.some(f=>f.id===previous))el('factory').value=previous;
- if(!data.length){el('factory').add(new Option('No factories available',''));clear()}
- enabled(true);
-}
-async function refresh(){
- const seq=++generation;
- const factory=el('factory').value;
- if(!factory){clear();return}
- const queries=[db.from('inventory').select('*').eq('factory_id',factory),db.from('machines').select('*').eq('factory_id',factory),db.from('production_orders').select('*').eq('factory_id',factory).order('created_at',{ascending:false}).limit(20),db.from('machine_events').select('*,production_orders!inner(factory_id)').eq('production_orders.factory_id',factory).order('created_at',{ascending:false}).limit(20)];
- const results=await Promise.all(queries);
- if(seq!==generation)return;
- for(const r of results)if(r.error)throw r.error;
- const [i,m,o,e]=results.map(r=>r.data);
- el('inventory').textContent=i.map(x=>x.location+': '+x.quantity+' '+x.item).join('\n')||'No inventory';
- el('machines').textContent=m.map(x=>x.name+': '+x.status).join('\n')||'No machines';
- el('orders').textContent=o.map(x=>x.id.slice(0,8)+' · '+x.status+' · '+x.completed+'/'+x.quantity).join('\n')||'No orders';
- el('events').textContent=e.map(x=>x.order_id.slice(0,8)+' · '+x.kind+' · '+(x.unit_id||'')).join('\n')||'No events';
-}
-const safe=fn=>async()=>{try{await fn()}catch(e){status('Error: '+e.message)}};
-async function showSession(session){
- if(session?.user.id===activeUser)return;
- activeUser=session?.user.id;
- generation++;
- if(channel){await db.removeChannel(channel);channel=null}
- enabled(false);clear();
- el('connect').hidden=!!session;
- if(!session){el('factory').replaceChildren(new Option('Sign in to load factories',''));status('Signed out');return}
- status('Loading factory data…');
- await loadFactories();
- await refresh();enabled(true);
- channel=db.channel('factory-ops');
- for(const table of ['inventory','machines','production_orders','machine_events'])channel.on('postgres_changes',{event:'*',schema:'public',table},safe(refresh));
- channel.subscribe(s=>{status(s==='SUBSCRIBED'?'Connected · Realtime active':'Realtime: '+s);if(s==='SUBSCRIBED')safe(refresh)()});
-}
-el('login').onclick=safe(async()=>{
- const {error}=await db.auth.signInWithPassword({email:el('email').value,password:el('password').value});if(error)throw error;
- el('password').value='';
-});
-el('github').onclick=safe(async()=>{
- el('github').disabled=true;
- try{
-  const {error}=await db.auth.signInWithOAuth({provider:'github',options:{redirectTo:window.location.origin+'/',scopes:'read:user user:email'}});
-  if(error)throw error;
- }finally{el('github').disabled=false}
-});
-el('refresh').onclick=safe(async()=>{await loadFactories();await refresh()});
-el('factory').onchange=safe(async()=>{clear();await refresh()});
-el('submit').onclick=safe(async()=>{el('submit').disabled=true;try{const {error}=await db.from('production_orders').insert({factory_id:el('factory').value,quantity:1});if(error)throw error;await refresh()}finally{enabled(true)}});
-el('logout').onclick=safe(async()=>{const {error}=await db.auth.signOut();if(error)throw error});
-if(config.url&&config.key)safe(async()=>{
- const key=config.key.trim();
- if(key.startsWith('sb_secret_'))throw Error('Use a public key');
- if(key.split('.').length===3){const p=JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(p.role!=='anon')throw Error('Use anon key only')}
- db=createClient(config.url.trim(),key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
- // Defer database work until Supabase releases its auth callback lock.
- db.auth.onAuthStateChange((_event,session)=>{setTimeout(safe(()=>showSession(session)),0)});
- const {error}=await db.auth.getSession();if(error)throw error;
- el('login').disabled=false;el('github').disabled=false;
- const params=new URLSearchParams(location.search);
- const hash=new URLSearchParams(location.hash.slice(1));
- const oauthError=params.get('error_description')||hash.get('error_description');
- if(oauthError){status('GitHub sign-in failed: '+oauthError);history.replaceState(null,'',location.pathname)}
-})();
-</script></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Factory OS · Builder</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./"><span class="brand-icon">F</span> FACTORY OS <span class="tag">BUILDER</span></a><div class="account"><span id="account"></span><button id="logout" class="quiet" hidden>Sign out</button></div></header>
+  <main>
+    <section id="welcome" class="welcome">
+      <p class="eyebrow">YOUR FLOOR. YOUR FLOW.</p>
+      <h1>Build your own<br><span>little factory.</span></h1>
+      <p class="intro">Start with an empty floor. Add conveyors, presses, assemblers, and storage. Arrange your machines, then save your factory.</p>
+      <button id="github" class="primary" disabled>Continue with GitHub ↗</button>
+      <details><summary>Sign in with email</summary><form id="login-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button id="login" disabled>Sign in</button></form></details>
+      <p class="caption">Your factories are saved to your account.</p>
+    </section>
+
+    <section id="workspace" hidden>
+      <div class="workspace-heading"><div><p class="eyebrow">WORKSPACE</p><h1>Your factories</h1></div><button id="new-factory" class="primary">+ New factory</button></div>
+      <div id="factory-list" class="factory-list" aria-label="Your factories"></div>
+      <section id="empty" class="empty" hidden><div class="empty-icon">＋</div><h2>A blank floor. A fresh start.</h2><p>Create your first factory, then pick a machine and place it on the grid.</p><button id="first-factory" class="primary">Create a factory</button></section>
+
+      <section id="editor" hidden>
+        <div class="editor-toolbar"><div class="factory-title"><label for="factory-name">FACTORY NAME</label><input id="factory-name" maxlength="80" aria-label="Factory name"></div><div class="toolbar-actions"><span id="save-state" class="caption"></span><button id="save" class="primary" disabled>Save layout</button><button id="delete-factory" class="quiet danger">Delete factory</button></div></div>
+        <div class="builder">
+          <aside class="palette"><p class="eyebrow">MACHINES</p><p class="caption">Pick one, then click an empty tile.</p><div id="machine-palette"></div><button id="select-tool" class="tool selected">↖ Select / move</button><div class="tip">Select a placed machine to rename, rotate, move, or remove it.</div></aside>
+          <div class="floor-wrap"><div class="floor-heading"><span><span class="live-dot"></span> FACTORY FLOOR</span><span id="floor-size"></span></div><div class="floor-scroll"><div id="floor" class="floor" aria-label="Factory floor"></div></div><div class="floor-footer"><span id="machine-count">0 machines</span><span id="tool-hint">Pick a machine to start building.</span></div></div>
+          <aside class="inspector"><p class="eyebrow">INSPECTOR</p><div id="nothing-selected"><h3>Make it yours.</h3><p class="caption">Every machine has a place. Select one on the floor to edit it.</p></div><div id="machine-details" hidden><div id="selected-icon" class="large-icon"></div><h3 id="selected-type"></h3><label>Name<input id="machine-label" maxlength="60"></label><p id="machine-position" class="caption"></p><div class="inspector-actions"><button id="rotate">Rotate ↻</button><button id="move">Move ↗</button><button id="remove" class="danger">Remove</button></div></div><div class="layout-note"><strong>Layout designer</strong><p>Build and save your floor plan. Machines here represent your design; they don’t run physical equipment.</p></div></aside>
+        </div>
+      </section>
+    </section>
+    <p id="status" role="status" aria-live="polite">Connecting…</p>
+  </main>
+  <script src="./config.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

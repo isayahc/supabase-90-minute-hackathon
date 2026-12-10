@@ -1,5 +1,15 @@
 # Supabase 90-Minute Hackathon
 
+## Factory OS
+
+[Open the factory builder](https://supabase-90-minute-hackathon.vercel.app)
+
+Sign in with GitHub, create your own factory, and arrange simple conveyors,
+presses, assemblers, and storage on a grid. Move, rotate, and name your machines,
+then save the layout to your account. Each user's factories are private.
+
+See [`dashboard/README.md`](dashboard/README.md) for setup, deployment, and tests.
+
 A project workspace for **Supabase Builder Day × Codex Community: New York City**.
 
 > 90 minutes to build and ship something real. Working beats perfect.
@@ -25,14 +35,16 @@ All three city finalists advance to the global round, where the Supabase team se
 
 ## This project
 
-This repository currently contains the event README. The project idea, implementation, and demo will be added as the build takes shape.
+The application is a browser-based factory layout builder backed by Supabase
+Auth and Postgres, deployed on Vercel. The `factory/` directory and Python worker
+contain the earlier physical-workcell prototype.
 
 ### Build checklist
 
-- [ ] Choose an idea and define its smallest useful version.
-- [ ] Set up the application and any required Supabase services.
-- [ ] Build the core user flow.
-- [ ] Deploy a working demo.
+- [x] Choose an idea and define its smallest useful version.
+- [x] Set up the application and any required Supabase services.
+- [x] Build the core user flow.
+- [x] Deploy a working demo.
 - [ ] Add setup instructions, screenshots, and the demo link here.
 - [ ] Share the finished project.
 
@@ -47,7 +59,8 @@ This repository currently contains the event README. The project idea, implement
 
 ## Getting started
 
-Application setup instructions will be added once the stack and implementation are in place.
+Follow [`dashboard/README.md`](dashboard/README.md) to configure Supabase, run the
+builder locally, or deploy it to Vercel.
 
 ## Resources
 
