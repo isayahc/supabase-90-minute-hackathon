@@ -1,0 +1,35 @@
+name: Factory demo
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'factory/**'
+      - '.github/workflows/factory-demo.yml'
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MUJOCO_GL: egl
+      WGPU_BACKEND_TYPE: Vulkan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install software rendering
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libegl1 libgl1
+      - name: Fetch pinned assets
+        run: python factory/fetch_assets.py
+      - name: Install existing runtime
+        run: pip install -e './factory/cache/OpenIndustries[native-render,physics]'
+      - name: Run five-can workcell
+        working-directory: factory/cache/OpenIndustries
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/demo"
+          python benchmarks/native-render/so101/json/run_json.py --config benchmarks/native-render/so101/json/five-cans --output "$GITHUB_WORKSPACE/demo/five-cans.gif"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-demo
+          path: demo/
+          if-no-files-found: error
