@@ -2,14 +2,14 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Factory OS</title>
 <style>body{font:16px system-ui;background:#101820;color:#edf5f5;margin:0;padding:20px}main{max-width:1000px;margin:auto}section{background:#1b2833;padding:16px;border-radius:12px;margin:12px 0}img{width:100%;max-height:480px;object-fit:contain}input,button{font:inherit;padding:10px;margin:4px;border-radius:6px;border:0}button{background:#42d99c;color:#10251b}button:disabled{opacity:.5}input{max-width:90%}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#aabcc8}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}</style>
 <main><h1>Factory OS</h1><p id="status" role="status">Not connected</p>
-<section id="connect"><h2>Sign in</h2><input id="email" placeholder="Email" type="email" autocomplete="username"><input id="password" placeholder="Password" type="password" autocomplete="current-password"><button id="login">Sign in</button></section>
+<section id="connect"><h2>Sign in</h2><button id="github" disabled>Continue with GitHub</button><p>Or sign in with email</p><input id="email" placeholder="Email" type="email" autocomplete="username"><input id="password" placeholder="Password" type="password" autocomplete="current-password"><button id="login" disabled>Sign in</button></section>
 <section><h2>Production</h2><label>Factory <select id="factory" disabled><option value="">Sign in to load factories</option></select></label><button id="submit" disabled>Submit one-can order</button><button id="refresh" disabled>Refresh</button><button id="logout" disabled>Sign out</button><div class="grid"><div><h3>Inventory</h3><pre id="inventory">—</pre></div><div><h3>Machines</h3><pre id="machines">—</pre></div></div><h3>Orders</h3><pre id="orders">—</pre><h3>Execution events</h3><pre id="events">—</pre></section></main>
 <script src="./config.js"></script>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const el=id=>document.getElementById(id);
 const config=window.SUPABASE_CONFIG||{};
-let db, channel, generation=0;
+let db, channel, generation=0, activeUser;
 const status=t=>el('status').textContent=t;
 const enabled=b=>{for(const id of ['logout','refresh'])el(id).disabled=!b;for(const id of ['submit','factory'])el(id).disabled=!b||!el('factory').value};
 const clear=()=>{for(const id of ['inventory','machines','orders','events'])el(id).textContent='—'};
@@ -37,23 +37,48 @@ async function refresh(){
  el('events').textContent=e.map(x=>x.order_id.slice(0,8)+' · '+x.kind+' · '+(x.unit_id||'')).join('\n')||'No events';
 }
 const safe=fn=>async()=>{try{await fn()}catch(e){status('Error: '+e.message)}};
-el('login').onclick=safe(async()=>{
- if(db&&channel)await db.removeChannel(channel);
- enabled(false);
- const key=config.key.trim();
- if(key.startsWith('sb_secret_'))throw Error('Use a public key');
- if(key.split('.').length===3){const p=JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(p.role!=='anon')throw Error('Use anon key only')}
- db=createClient(config.url.trim(),key,{auth:{persistSession:false}});
- const {error}=await db.auth.signInWithPassword({email:el('email').value,password:el('password').value});if(error)throw error;
- el('password').value='';
+async function showSession(session){
+ if(session?.user.id===activeUser)return;
+ activeUser=session?.user.id;
+ generation++;
+ if(channel){await db.removeChannel(channel);channel=null}
+ enabled(false);clear();
+ el('connect').hidden=!!session;
+ if(!session){el('factory').replaceChildren(new Option('Sign in to load factories',''));status('Signed out');return}
+ status('Loading factory data…');
  await loadFactories();
  await refresh();enabled(true);
  channel=db.channel('factory-ops');
  for(const table of ['inventory','machines','production_orders','machine_events'])channel.on('postgres_changes',{event:'*',schema:'public',table},safe(refresh));
  channel.subscribe(s=>{status(s==='SUBSCRIBED'?'Connected · Realtime active':'Realtime: '+s);if(s==='SUBSCRIBED')safe(refresh)()});
+}
+el('login').onclick=safe(async()=>{
+ const {error}=await db.auth.signInWithPassword({email:el('email').value,password:el('password').value});if(error)throw error;
+ el('password').value='';
+});
+el('github').onclick=safe(async()=>{
+ el('github').disabled=true;
+ try{
+  const {error}=await db.auth.signInWithOAuth({provider:'github',options:{redirectTo:window.location.origin+'/',scopes:'read:user user:email'}});
+  if(error)throw error;
+ }finally{el('github').disabled=false}
 });
 el('refresh').onclick=safe(async()=>{await loadFactories();await refresh()});
 el('factory').onchange=safe(async()=>{clear();await refresh()});
 el('submit').onclick=safe(async()=>{el('submit').disabled=true;try{const {error}=await db.from('production_orders').insert({factory_id:el('factory').value,quantity:1});if(error)throw error;await refresh()}finally{enabled(true)}});
-el('logout').onclick=safe(async()=>{generation++;await db.removeChannel(channel);await db.auth.signOut();el('factory').replaceChildren(new Option('Sign in to load factories',''));enabled(false);clear();status('Signed out')});
+el('logout').onclick=safe(async()=>{const {error}=await db.auth.signOut();if(error)throw error});
+if(config.url&&config.key)safe(async()=>{
+ const key=config.key.trim();
+ if(key.startsWith('sb_secret_'))throw Error('Use a public key');
+ if(key.split('.').length===3){const p=JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(p.role!=='anon')throw Error('Use anon key only')}
+ db=createClient(config.url.trim(),key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
+ // Defer database work until Supabase releases its auth callback lock.
+ db.auth.onAuthStateChange((_event,session)=>{setTimeout(safe(()=>showSession(session)),0)});
+ const {error}=await db.auth.getSession();if(error)throw error;
+ el('login').disabled=false;el('github').disabled=false;
+ const params=new URLSearchParams(location.search);
+ const hash=new URLSearchParams(location.hash.slice(1));
+ const oauthError=params.get('error_description')||hash.get('error_description');
+ if(oauthError){status('GitHub sign-in failed: '+oauthError);history.replaceState(null,'',location.pathname)}
+})();
 </script></html>
